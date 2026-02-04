@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Request Logger Dashboard</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: #1a1a1a;
+      color: #e0e0e0;
+      padding: 20px;
+    }
+
+    .header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      padding: 20px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+    }
+
+    h1 {
+      font-size: 28px;
+      margin-bottom: 10px;
+    }
+
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 14px;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #4ade80;
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .controls {
+      margin-bottom: 20px;
+      display: flex;
+      gap: 10px;
+    }
+
+    button {
+      padding: 10px 20px;
+      background: #667eea;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 14px;
+      transition: background 0.3s;
+    }
+
+    button:hover {
+      background: #5568d3;
+    }
+
+    .request-list {
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    .request-item {
+      background: #2a2a2a;
+      border-radius: 8px;
+      padding: 15px;
+      border-left: 4px solid #667eea;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+      transition: transform 0.2s;
+    }
+
+    .request-item:hover {
+      transform: translateX(5px);
+    }
+
+    .request-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .method {
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-weight: bold;
+      font-size: 12px;
+    }
+
+    .method.GET { background: #10b981; }
+    .method.POST { background: #3b82f6; }
+    .method.PUT { background: #f59e0b; }
+    .method.DELETE { background: #ef4444; }
+    .method.PATCH { background: #8b5cf6; }
+
+    .timestamp {
+      color: #9ca3af;
+      font-size: 12px;
+    }
+
+    .url {
+      font-size: 16px;
+      color: #60a5fa;
+      margin-bottom: 10px;
+      word-break: break-all;
+    }
+
+    .details {
+      display: none;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid #404040;
+    }
+
+    .details.show {
+      display: block;
+    }
+
+    .section {
+      margin-bottom: 10px;
+    }
+
+    .section-title {
+      font-weight: bold;
+      color: #a78bfa;
+      margin-bottom: 5px;
+      font-size: 14px;
+    }
+
+    pre {
+      background: #1a1a1a;
+      padding: 10px;
+      border-radius: 4px;
+      overflow-x: auto;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .toggle-details {
+      background: transparent;
+      color: #60a5fa;
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+
+    .toggle-details:hover {
+      background: rgba(96, 165, 250, 0.1);
+    }
+
+    .response-status {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: bold;
+    }
+
+    .response-status.success { background: #10b981; }
+    .response-status.error { background: #ef4444; }
+    .response-status.redirect { background: #f59e0b; }
+
+    .copy-btn {
+      background: #10b981;
+      color: white;
+      border: none;
+      padding: 4px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 11px;
+      margin-left: 10px;
+      transition: all 0.3s;
+    }
+
+    .copy-btn:hover {
+      background: #059669;
+      transform: scale(1.05);
+    }
+
+    .copy-btn.copied {
+      background: #6366f1;
+    }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 5px;
+    }
+
+    .curl-btn {
+      background: #f59e0b;
+      margin-left: 10px;
+    }
+
+    .curl-btn:hover {
+      background: #d97706;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>🔍 Request Logger Dashboard</h1>
+    <div class="status">
+      <span class="status-dot"></span>
+      <span id="connection-status">Connected</span>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button onclick="clearLogs()">Clear Logs</button>
+    <button onclick="exportLogs()">Export Logs</button>
+  </div>
+
+  <div class="request-list" id="request-list">
+    <div style="text-align: center; color: #666; padding: 40px;">
+      Waiting for requests...
+    </div>
+  </div>
+
+  <script>
+    let ws;
+    let requests = [];
+
+    function connect() {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${protocol}//${window.location.host}`);
+
+      ws.onopen = () => {
+        console.log('WebSocket connected');
+        document.getElementById('connection-status').textContent = 'Connected';
+      };
+
+      ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        addRequest(data);
+      };
+
+      ws.onclose = () => {
+        console.log('WebSocket disconnected');
+        document.getElementById('connection-status').textContent = 'Disconnected - Reconnecting...';
+        setTimeout(connect, 3000);
+      };
+
+      ws.onerror = (error) => {
+        console.error('WebSocket error:', error);
+      };
+    }
+
+    function addRequest(data) {
+      requests.unshift(data);
+      if (requests.length > 100) {
+        requests.pop();
+      }
+      renderRequests();
+    }
+
+    function renderRequests() {
+      const container = document.getElementById('request-list');
+      if (requests.length === 0) {
+        container.innerHTML = '<div style="text-align: center; color: #666; padding: 40px;">Waiting for requests...</div>';
+        return;
+      }
+
+      container.innerHTML = requests.map((req, index) => {
+        const responseStatus = req.response ? getStatusClass(req.response.status) : '';
+        const responseInfo = req.response ?
+          `<span class="response-status ${responseStatus}">${req.response.status} ${req.response.statusText}</span>
+           <span style="color: #9ca3af; margin-left: 10px;">${req.response.duration}</span>` :
+          '<span style="color: #f59e0b;">Pending...</span>';
+
+        return `
+          <div class="request-item">
+            <div class="request-header">
+              <div>
+                <span class="method ${req.method}">${req.method}</span>
+                <span class="timestamp">${new Date(req.timestamp).toLocaleString()}</span>
+              </div>
+              <div>${responseInfo}</div>
+            </div>
+            <div class="url">${req.url}</div>
+            <button class="toggle-details" onclick="toggleDetails(${index})">
+              Show Details
+            </button>
+            <button class="copy-btn curl-btn" onclick="copyCurl(${index})">
+              📋 Copy as cURL
+            </button>
+            <div class="details" id="details-${index}">
+              <div class="section">
+                <div class="section-title">Target URL</div>
+                <pre>${req.targetUrl}</pre>
+              </div>
+              <div class="section">
+                <div class="section-header">
+                  <div class="section-title">Headers</div>
+                  <button class="copy-btn" onclick="copyText(${index}, 'headers')">📋 Copy</button>
+                </div>
+                <pre id="headers-${index}">${JSON.stringify(req.headers, null, 2)}</pre>
+              </div>
+              ${req.body ? `
+              <div class="section">
+                <div class="section-header">
+                  <div class="section-title">Request Body</div>
+                  <button class="copy-btn" onclick="copyText(${index}, 'body')">📋 Copy</button>
+                </div>
+                <pre id="body-${index}">${formatBody(req.body)}</pre>
+              </div>` : ''}
+              ${req.response ? `
+              <div class="section">
+                <div class="section-header">
+                  <div class="section-title">Response Headers</div>
+                  <button class="copy-btn" onclick="copyText(${index}, 'response-headers')">📋 Copy</button>
+                </div>
+                <pre id="response-headers-${index}">${JSON.stringify(req.response.headers, null, 2)}</pre>
+              </div>
+              <div class="section">
+                <div class="section-header">
+                  <div class="section-title">Response Body</div>
+                  <button class="copy-btn" onclick="copyText(${index}, 'response-body')">📋 Copy</button>
+                </div>
+                <pre id="response-body-${index}">${formatBody(req.response.body)}</pre>
+              </div>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleDetails(index) {
+      const details = document.getElementById(`details-${index}`);
+      details.classList.toggle('show');
+    }
+
+    function getStatusClass(status) {
+      if (status >= 200 && status < 300) return 'success';
+      if (status >= 300 && status < 400) return 'redirect';
+      return 'error';
+    }
+
+    function formatBody(body) {
+      if (!body) return '';
+      try {
+        const parsed = JSON.parse(body);
+        return JSON.stringify(parsed, null, 2);
+      } catch {
+        return body;
+      }
+    }
+
+    function clearLogs() {
+      if (confirm('Clear all logs?')) {
+        requests = [];
+        renderRequests();
+      }
+    }
+
+    function exportLogs() {
+      const dataStr = JSON.stringify(requests, null, 2);
+      const dataBlob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(dataBlob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `request-logs-${Date.now()}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // Initialize
+    connect();
+  </script>
+</body>
+</html>

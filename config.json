@@ -1,0 +1,7 @@
+{
+  "port": 3000,
+  "targetUrl": "https://cookcode.gemiaude.com",
+  "logFile": "requests.log",
+  "transformApiKey": false,
+  "preserveHostHeader": false
+}
